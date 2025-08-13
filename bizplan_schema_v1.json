@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BusinessPlanPayloadV1",
+  "type": "object",
+  "required": [
+    "project_name",
+    "overview",
+    "strategy",
+    "schedule"
+  ],
+  "properties": {
+    "project_name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "overview": {
+      "type": "string",
+      "minLength": 60,
+      "maxLength": 2000
+    },
+    "market": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2000
+    },
+    "competitors": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2000
+    },
+    "strategy": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 2000
+    },
+    "schedule": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date"
+        },
+        "end": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "additionalProperties": false
+    },
+    "budget": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "expected_outcomes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "maxItems": 10
+    }
+  },
+  "additionalProperties": false
+}
