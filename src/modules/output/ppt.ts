@@ -3,6 +3,12 @@
 
 import PptxGenJS from 'pptxgenjs';
 
+// TODO: 템플릿 매핑 로직 추가 (Week4)
+// - mapping/report_onepager_v1.json 파일 로드
+// - assets/templates/onepager_v1.potx 템플릿 적용
+// - 동적 데이터 바인딩 구현
+// - 템플릿 버전 관리
+
 interface PPTData {
   title: string;
   period?: {

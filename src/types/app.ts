@@ -44,4 +44,14 @@ export type GeneratedOutput = {
   templateVersion: string;
   schemaVersion: string;
   createdAt: any; // serverTimestamp
+}
+
+export type StatusChangeLog = {
+  id?: string;
+  applicationId: string;
+  fromStatus: ApplicationStatus;
+  toStatus: ApplicationStatus;
+  changedBy: string; // user ID or email
+  reason?: string;
+  createdAt: any; // serverTimestamp
 } 

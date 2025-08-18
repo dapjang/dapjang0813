@@ -26,6 +26,8 @@ export default function AdminAppDetailPage({ params }: PageProps) {
   const [isEditingSummary, setIsEditingSummary] = useState(false);
   const [summaryText, setSummaryText] = useState('');
   const [isSavingSummary, setIsSavingSummary] = useState(false);
+  const [statusLogs, setStatusLogs] = useState<any[]>([]);
+  const [isRegenerating, setIsRegenerating] = useState(false);
 
   useEffect(() => {
     loadApplicationData();
@@ -47,11 +49,26 @@ export default function AdminAppDetailPage({ params }: PageProps) {
       const planInput = await getLatestPlanInput(params.id);
       setLatestPlanInput(planInput);
       
+      // 상태 변경 이력 로드
+      await loadStatusLogs();
+      
     } catch (err) {
       console.error('데이터 로드 실패:', err);
       setError('데이터를 불러오는 중 오류가 발생했습니다.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadStatusLogs = async () => {
+    try {
+      const response = await fetch(`/api/admin/applications/${params.id}/status-logs`);
+      if (response.ok) {
+        const logs = await response.json();
+        setStatusLogs(logs);
+      }
+    } catch (error) {
+      console.error('상태 이력 로드 실패:', error);
     }
   };
 
@@ -174,7 +191,9 @@ export default function AdminAppDetailPage({ params }: PageProps) {
         },
         body: JSON.stringify({ 
           applicationId: application.id, 
-          status: newStatus 
+          status: newStatus,
+          changedBy: 'admin', // TODO: 실제 사용자 정보로 교체
+          reason: `${newStatus === 'approved' ? '승인' : '배포'} 처리`
         }),
       });
 
@@ -190,6 +209,38 @@ export default function AdminAppDetailPage({ params }: PageProps) {
       setError('상태 변경 중 오류가 발생했습니다.');
     } finally {
       setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleRegenerate = async () => {
+    if (!application) return;
+    
+    setIsRegenerating(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/ai/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ applicationId: application.id }),
+      });
+
+      if (!response.ok) {
+        throw new Error('AI 재생성에 실패했습니다.');
+      }
+
+      const result = await response.json();
+      setAiDraft(result.draft);
+      setAiModel(result.model);
+      setAiUsage(result.usage);
+      
+    } catch (err) {
+      console.error('AI 재생성 오류:', err);
+      setError('AI 재생성 중 오류가 발생했습니다.');
+    } finally {
+      setIsRegenerating(false);
     }
   };
 
@@ -434,7 +485,16 @@ export default function AdminAppDetailPage({ params }: PageProps) {
         {/* AI 생성 결과 */}
         {aiDraft && (
           <div className="mt-6 bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">AI 생성 결과</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold text-gray-900">AI 생성 결과</h2>
+              <button
+                onClick={handleRegenerate}
+                disabled={isRegenerating}
+                className="px-3 py-1 bg-orange-600 text-white text-sm rounded hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-50"
+              >
+                {isRegenerating ? '재생성 중...' : '재생성'}
+              </button>
+            </div>
             <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
               <pre className="text-sm text-gray-800 whitespace-pre-wrap">{aiDraft}</pre>
             </div>
@@ -510,10 +570,36 @@ export default function AdminAppDetailPage({ params }: PageProps) {
               {isUpdatingStatus ? '처리 중...' : '배포'}
             </button>
           </div>
-          <p className="text-sm text-gray-500 mt-2">
-            * 일부 기능은 Week2에서 구현 예정입니다.
-          </p>
         </div>
+
+        {/* 상태 변경 이력 */}
+        {statusLogs.length > 0 && (
+          <div className="mt-6 bg-white rounded-lg shadow-md p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">상태 변경 이력</h2>
+            <div className="space-y-3">
+              {statusLogs.map((log, index) => (
+                <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-md">
+                  <div>
+                    <span className="text-sm font-medium text-gray-900">
+                      {log.fromStatus} → {log.toStatus}
+                    </span>
+                    {log.reason && (
+                      <p className="text-xs text-gray-600 mt-1">{log.reason}</p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-gray-500">
+                      {log.changedBy}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {log.createdAt ? new Date(log.createdAt.toDate()).toLocaleString('ko-KR') : ''}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

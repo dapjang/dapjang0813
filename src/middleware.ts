@@ -16,6 +16,12 @@ export function middleware(request: NextRequest) {
     // if (!user?.admin) {
     //   return NextResponse.redirect(new URL('/', request.url));
     // }
+    
+    // TODO: Firebase Auth 토큰 검증 및 admin claim 확인
+    // 1. Firebase Auth 토큰 추출
+    // 2. 토큰 유효성 검증
+    // 3. admin claim 확인
+    // 4. 미인증/권한 없음 시 홈으로 리다이렉트
   }
 
   return NextResponse.next();

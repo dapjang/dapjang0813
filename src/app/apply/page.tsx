@@ -1,73 +1,108 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createApplication, createPlanInput } from '@/lib/db';
 import { OutputType } from '@/types/app';
+import FormGenerator from '@/components/FormGenerator';
+
+interface Schema {
+  $schema: string;
+  title: string;
+  type: string;
+  required: string[];
+  properties: Record<string, any>;
+  additionalProperties: boolean;
+}
 
 export default function ApplyPage() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  
-  const [formData, setFormData] = useState({
+  const [basicFormData, setBasicFormData] = useState({
     name: '',
     phone: '',
     email: '',
     type: 'report' as OutputType
   });
+  const [selectedSchema, setSelectedSchema] = useState<Schema | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<'basic' | 'details'>('basic');
 
-  const validateForm = () => {
-    if (!formData.name || formData.name.length < 2 || formData.name.length > 30) {
+  // 스키마 로드 함수
+  const loadSchema = async (type: string) => {
+    try {
+      const response = await fetch(`/api/schemas/${type}`);
+      if (response.ok) {
+        const schema = await response.json();
+        setSelectedSchema(schema);
+      }
+    } catch (error) {
+      console.error('스키마 로드 실패:', error);
+    }
+  };
+
+  // 출력물 유형 변경 시 스키마 로드
+  useEffect(() => {
+    if (basicFormData.type) {
+      loadSchema(basicFormData.type);
+    }
+  }, [basicFormData.type]);
+
+  const validateBasicForm = () => {
+    if (!basicFormData.name || basicFormData.name.length < 2 || basicFormData.name.length > 30) {
       setError('이름은 2~30자 사이여야 합니다.');
       return false;
     }
     
     const phoneRegex = /^\d{10,11}$/;
-    if (!formData.phone || !phoneRegex.test(formData.phone.replace(/\D/g, ''))) {
+    if (!basicFormData.phone || !phoneRegex.test(basicFormData.phone.replace(/\D/g, ''))) {
       setError('연락처는 10~11자리 숫자여야 합니다.');
       return false;
     }
     
-    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    if (basicFormData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(basicFormData.email)) {
       setError('올바른 이메일 형식이 아닙니다.');
       return false;
     }
-    
+
+    setError(null);
     return true;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleBasicSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     
-    if (!validateForm()) {
+    if (!validateBasicForm()) {
       return;
     }
-    
+
+    setStep('details');
+  };
+
+  const handleDetailsSubmit = async (detailsData: Record<string, any>) => {
     setIsLoading(true);
-    
+
     try {
-      // 1. applications에 문서 생성
+      // 1. 애플리케이션 생성
       const applicationId = await createApplication({
-        name: formData.name,
-        phone: formData.phone.replace(/\D/g, ''),
-        email: formData.email || undefined,
-        type: formData.type
+        name: basicFormData.name,
+        phone: basicFormData.phone.replace(/\D/g, ''),
+        email: basicFormData.email || undefined,
+        type: basicFormData.type
       });
-      
-      // 2. planInputs에 초안 문서 생성
+
+      // 2. 상세 정보를 포함한 PlanInput 생성
       await createPlanInput({
         applicationId,
-        data: {}
+        data: detailsData
       });
-      
-      // 3. 성공 시 success 페이지로 이동
+
+      // 3. 성공 페이지로 이동
       router.push('/apply/success');
-      
+
     } catch (err) {
-      console.error('신청 제출 실패:', err);
-      setError('신청 제출 중 오류가 발생했습니다. 다시 시도해주세요.');
+      console.error('신청 처리 오류:', err);
+      setError('신청 처리 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
       setIsLoading(false);
     }
@@ -75,11 +110,54 @@ export default function ApplyPage() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setBasicFormData(prev => ({
       ...prev,
       [name]: value
     }));
   };
+
+  const getTypeText = (type: string) => {
+    const typeMap = {
+      branding: '브랜딩',
+      website: '웹사이트',
+      bizplan: '사업기획서',
+      marketing: '마케팅',
+      report: '보고서'
+    };
+    return typeMap[type as keyof typeof typeMap] || type;
+  };
+
+  if (step === 'details' && selectedSchema) {
+    return (
+      <div className="min-h-screen bg-gray-50 py-12">
+        <div className="max-w-4xl mx-auto px-4">
+          <div className="bg-white rounded-lg shadow-md p-8">
+            <div className="mb-6">
+              <button
+                onClick={() => setStep('basic')}
+                className="text-blue-600 hover:text-blue-800 mb-4"
+              >
+                ← 기본 정보로 돌아가기
+              </button>
+              <h1 className="text-3xl font-bold text-gray-900">
+                {getTypeText(basicFormData.type)} 상세 정보
+              </h1>
+              <p className="text-gray-600 mt-2">
+                {basicFormData.name}님의 {getTypeText(basicFormData.type)} 요청에 대한 상세 정보를 입력해주세요.
+              </p>
+            </div>
+
+            <FormGenerator
+              schema={selectedSchema}
+              onSubmit={handleDetailsSubmit}
+              onCancel={() => setStep('basic')}
+              loading={isLoading}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 py-12">
@@ -88,7 +166,7 @@ export default function ApplyPage() {
           답장 플랫폼 신청
         </h1>
         
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleBasicSubmit} className="space-y-6">
           {/* 이름 */}
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
@@ -98,7 +176,7 @@ export default function ApplyPage() {
               type="text"
               id="name"
               name="name"
-              value={formData.name}
+              value={basicFormData.name}
               onChange={handleInputChange}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="홍길동"
@@ -115,7 +193,7 @@ export default function ApplyPage() {
               type="tel"
               id="phone"
               name="phone"
-              value={formData.phone}
+              value={basicFormData.phone}
               onChange={handleInputChange}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="01012345678"
@@ -132,7 +210,7 @@ export default function ApplyPage() {
               type="email"
               id="email"
               name="email"
-              value={formData.email}
+              value={basicFormData.email}
               onChange={handleInputChange}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="example@email.com"
@@ -147,7 +225,7 @@ export default function ApplyPage() {
             <select
               id="type"
               name="type"
-              value={formData.type}
+              value={basicFormData.type}
               onChange={handleInputChange}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
@@ -173,7 +251,7 @@ export default function ApplyPage() {
             disabled={isLoading}
             className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isLoading ? '제출 중...' : '신청하기'}
+            {isLoading ? '처리 중...' : '다음 단계'}
           </button>
         </form>
       </div>

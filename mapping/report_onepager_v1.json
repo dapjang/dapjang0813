@@ -1,0 +1,54 @@
+{
+  "templateId": "onepager_v1",
+  "templatePath": "assets/templates/onepager_v1.potx",
+  "version": "1.0.0",
+  "description": "One-pager PPT 템플릿",
+  "slides": {
+    "main": {
+      "title": {
+        "placeholder": "{{title}}",
+        "position": { "x: 0.5, y: 0.5, w: 9, h: 1" },
+        "style": { "fontSize: 28, bold: true, color: '2E3440', align: 'center'" }
+      },
+      "period": {
+        "placeholder": "{{period}}",
+        "position": { "x: 0.5, y: 1.6, w: 9, h: 0.5" },
+        "style": { "fontSize: 14, color: '5E81AC', align: 'center'" }
+      },
+      "summary": {
+        "placeholder": "{{summary}}",
+        "position": { "x: 0.5, y: 2.2, w: 9, h: 1.5" },
+        "style": { "fontSize: 16, color: '4C566A', align: 'left', valign: 'top', wrap: true" }
+      },
+      "bullets": {
+        "placeholder": "{{bullets}}",
+        "position": { "x: 0.5, y: 3.8, w: 9, h: 1.5" },
+        "style": { "fontSize: 14, color: '4C566A', align: 'left', valign: 'top'" }
+      },
+      "brandBar": {
+        "placeholder": "{{brandBar}}",
+        "position": { "x: 0, y: 5.5, w: 10, h: 0.3" },
+        "style": { "fill: { color: '#4FC3F7' }" }
+      },
+      "footer": {
+        "placeholder": "{{footer}}",
+        "position": { "x: 0.5, y: 5.6, w: 9, h: 0.2" },
+        "style": { "fontSize: 12, color: 'FFFFFF', align: 'center'" }
+      },
+      "date": {
+        "placeholder": "{{date}}",
+        "position": { "x: 8.5, y: 5.6, w: 1, h: 0.2" },
+        "style": { "fontSize: 10, color: 'FFFFFF', align: 'right'" }
+      }
+    }
+  },
+  "dataMapping": {
+    "title": "application.name + ' - ' + typeText + ' 요약'",
+    "period": "data.period ? data.period.start + ' ~ ' + data.period.end : null",
+    "summary": "data.summary || '기본 요약 정보'",
+    "bullets": "data.bullets || ['전문 분야 특화 솔루션', '고객 요구사항 기반 체계적 접근', '시장 트렌드와 최신 기술 반영']",
+    "brandBar": "답장 플랫폼",
+    "footer": "답장 플랫폼",
+    "date": "new Date().toLocaleDateString('ko-KR')"
+  }
+} 
