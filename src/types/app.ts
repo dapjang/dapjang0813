@@ -33,4 +33,15 @@ export interface CreateApplicationData {
 export interface CreatePlanInputData {
   applicationId: string;
   data: Record<string, any>;
+}
+
+export type GeneratedOutput = {
+  id?: string;
+  applicationId: string;
+  type: 'report-onepager';
+  fileUrl: string;
+  storagePath: string;
+  templateVersion: string;
+  schemaVersion: string;
+  createdAt: any; // serverTimestamp
 } 

@@ -16,6 +16,14 @@ export default function AdminAppDetailPage({ params }: PageProps) {
   const [latestPlanInput, setLatestPlanInput] = useState<PlanInput | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aiDraft, setAiDraft] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isGeneratingPPT, setIsGeneratingPPT] = useState(false);
+  const [generatedFileUrl, setGeneratedFileUrl] = useState<string | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isEditingSummary, setIsEditingSummary] = useState(false);
+  const [summaryText, setSummaryText] = useState('');
+  const [isSavingSummary, setIsSavingSummary] = useState(false);
 
   useEffect(() => {
     loadApplicationData();
@@ -86,6 +94,145 @@ export default function AdminAppDetailPage({ params }: PageProps) {
   const hasPlanInputData = (planInput: PlanInput | null) => {
     if (!planInput) return false;
     return Object.keys(planInput.data).length > 0;
+  };
+
+  const handleAIGenerate = async () => {
+    if (!application) return;
+    
+    setIsGenerating(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/ai/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ applicationId: application.id }),
+      });
+
+      if (!response.ok) {
+        throw new Error('AI 생성에 실패했습니다.');
+      }
+
+      const result = await response.json();
+      setAiDraft(result.draft);
+      
+    } catch (err) {
+      console.error('AI 생성 오류:', err);
+      setError('AI 생성 중 오류가 발생했습니다.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handlePPTGenerate = async () => {
+    if (!application) return;
+    
+    setIsGeneratingPPT(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/generate/report', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ applicationId: application.id }),
+      });
+
+      if (!response.ok) {
+        throw new Error('PPT 생성에 실패했습니다.');
+      }
+
+      const result = await response.json();
+      setGeneratedFileUrl(result.fileUrl);
+      
+    } catch (err) {
+      console.error('PPT 생성 오류:', err);
+      setError('PPT 생성 중 오류가 발생했습니다.');
+    } finally {
+      setIsGeneratingPPT(false);
+    }
+  };
+
+  const handleStatusChange = async (newStatus: 'approved' | 'published') => {
+    if (!application) return;
+    
+    setIsUpdatingStatus(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/admin/status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ 
+          applicationId: application.id, 
+          status: newStatus 
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('상태 변경에 실패했습니다.');
+      }
+
+      // 성공 시 애플리케이션 정보 새로고침
+      await loadApplicationData();
+      
+    } catch (err) {
+      console.error('상태 변경 오류:', err);
+      setError('상태 변경 중 오류가 발생했습니다.');
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleSummaryEdit = () => {
+    if (latestPlanInput?.data?.summary) {
+      setSummaryText(latestPlanInput.data.summary);
+    }
+    setIsEditingSummary(true);
+  };
+
+  const handleSummarySave = async () => {
+    if (!application || !summaryText.trim()) return;
+    
+    setIsSavingSummary(true);
+    setError(null);
+    
+    try {
+      const response = await fetch('/api/admin/plan-input', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ 
+          applicationId: application.id, 
+          summary: summaryText.trim() 
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('요약 저장에 실패했습니다.');
+      }
+
+      // 성공 시 데이터 새로고침
+      await loadApplicationData();
+      setIsEditingSummary(false);
+      
+    } catch (err) {
+      console.error('요약 저장 오류:', err);
+      setError('요약 저장 중 오류가 발생했습니다.');
+    } finally {
+      setIsSavingSummary(false);
+    }
+  };
+
+  const handleSummaryCancel = () => {
+    setIsEditingSummary(false);
+    setSummaryText('');
   };
 
   if (isLoading) {
@@ -209,9 +356,56 @@ export default function AdminAppDetailPage({ params }: PageProps) {
                   </dd>
                 </div>
                 
+                {/* 요약 편집 */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <dt className="text-sm font-medium text-gray-500">요약</dt>
+                    {!isEditingSummary && (
+                      <button
+                        onClick={handleSummaryEdit}
+                        className="text-xs text-blue-600 hover:text-blue-800"
+                      >
+                        편집
+                      </button>
+                    )}
+                  </div>
+                  <dd className="mt-1">
+                    {isEditingSummary ? (
+                      <div className="space-y-2">
+                        <textarea
+                          value={summaryText}
+                          onChange={(e) => setSummaryText(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                          rows={3}
+                          placeholder="요약을 입력하세요..."
+                        />
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={handleSummarySave}
+                            disabled={isSavingSummary}
+                            className="px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            {isSavingSummary ? '저장 중...' : '저장'}
+                          </button>
+                          <button
+                            onClick={handleSummaryCancel}
+                            className="px-3 py-1 bg-gray-300 text-gray-700 text-xs rounded hover:bg-gray-400"
+                          >
+                            취소
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-sm text-gray-900 bg-gray-50 p-2 rounded border min-h-[3rem]">
+                        {latestPlanInput.data?.summary || '요약이 없습니다.'}
+                      </div>
+                    )}
+                  </dd>
+                </div>
+                
                 {hasPlanInputData(latestPlanInput) && (
                   <div>
-                    <dt className="text-sm font-medium text-gray-500">입력된 데이터</dt>
+                    <dt className="text-sm font-medium text-gray-500">전체 데이터</dt>
                     <dd className="mt-1">
                       <pre className="text-xs bg-gray-50 p-2 rounded border overflow-auto max-h-32">
                         {JSON.stringify(latestPlanInput.data, null, 2)}
@@ -233,34 +427,77 @@ export default function AdminAppDetailPage({ params }: PageProps) {
           </div>
         </div>
 
+        {/* AI 생성 결과 */}
+        {aiDraft && (
+          <div className="mt-6 bg-white rounded-lg shadow-md p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">AI 생성 결과</h2>
+            <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
+              <pre className="text-sm text-gray-800 whitespace-pre-wrap">{aiDraft}</pre>
+            </div>
+            <div className="mt-2 text-xs text-gray-500">
+              모델: gpt-3.5-turbo | 생성일: {new Date().toLocaleString('ko-KR')}
+            </div>
+          </div>
+        )}
+
+        {/* 생성된 파일 */}
+        {generatedFileUrl && (
+          <div className="mt-6 bg-white rounded-lg shadow-md p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">생성된 파일</h2>
+            <div className="bg-green-50 border border-green-200 rounded-md p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">PPT 보고서</p>
+                  <p className="text-xs text-gray-500">생성일: {new Date().toLocaleString('ko-KR')}</p>
+                </div>
+                <a
+                  href={generatedFileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+                >
+                  다운로드
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 액션 버튼 */}
         <div className="mt-6 bg-white rounded-lg shadow-md p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-4">관리 액션</h2>
           <div className="flex space-x-4">
             <button
-              disabled
-              className="px-4 py-2 bg-gray-300 text-gray-500 rounded-md cursor-not-allowed"
-              title="Week2에서 구현 예정"
+              onClick={handleAIGenerate}
+              disabled={isGenerating}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              상태 변경
+              {isGenerating ? '생성 중...' : 'AI 생성'}
             </button>
             <button
-              disabled
-              className="px-4 py-2 bg-gray-300 text-gray-500 rounded-md cursor-not-allowed"
-              title="Week2에서 구현 예정"
+              onClick={handlePPTGenerate}
+              disabled={isGeneratingPPT}
+              className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              기획 입력 편집
+              {isGeneratingPPT ? '생성 중...' : 'PPT 출력'}
             </button>
             <button
-              disabled
-              className="px-4 py-2 bg-gray-300 text-gray-500 rounded-md cursor-not-allowed"
-              title="Week2에서 구현 예정"
+              onClick={() => handleStatusChange('approved')}
+              disabled={isUpdatingStatus}
+              className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              AI 생성 시작
+              {isUpdatingStatus ? '처리 중...' : '승인'}
+            </button>
+            <button
+              onClick={() => handleStatusChange('published')}
+              disabled={isUpdatingStatus}
+              className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isUpdatingStatus ? '처리 중...' : '배포'}
             </button>
           </div>
           <p className="text-sm text-gray-500 mt-2">
-            * 관리 기능은 Week2에서 구현 예정입니다.
+            * 일부 기능은 Week2에서 구현 예정입니다.
           </p>
         </div>
       </div>
