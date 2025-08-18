@@ -4,6 +4,7 @@ import { uploadFile } from '@/lib/storage';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { GeneratedOutput } from '@/types/app';
+import { buildOnePager } from '@/modules/output/ppt';
 
 export async function POST(request: NextRequest) {
   try {
@@ -34,12 +35,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. PPT 생성 (현재는 더미 PPT, Week3에서 실제 python-pptx 사용)
-    const pptBuffer = await generateDummyPPT(application, planInput);
+    // 3. PPT 데이터 구성
+    const pptData = buildPPTData(application, planInput);
 
-    // 4. Storage에 업로드
+    // 4. PPT 생성 (PptxGenJS 사용)
+    const pptBuffer = await buildOnePager(pptData);
+
+    // 5. Storage에 업로드
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const fileName = `report_${dateStr}_v1.pptx`;
+    const fileName = `report_${dateStr}_v2.pptx`;
     const storagePath = `outputs/${applicationId}/${fileName}`;
 
     const { url: fileUrl } = await uploadFile(
@@ -48,13 +52,13 @@ export async function POST(request: NextRequest) {
       'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     );
 
-    // 5. Firestore에 generatedOutputs 문서 추가
+    // 6. Firestore에 generatedOutputs 문서 추가
     const generatedOutput: Omit<GeneratedOutput, 'id'> = {
       applicationId,
       type: 'report-onepager',
       fileUrl,
       storagePath,
-      templateVersion: 'v1',
+      templateVersion: 'v2',
       schemaVersion: '1.0.0',
       createdAt: serverTimestamp()
     };
@@ -76,32 +80,38 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 더미 PPT 생성 함수 (Week3에서 실제 python-pptx로 교체)
-async function generateDummyPPT(application: any, planInput: any): Promise<Uint8Array> {
-  // 실제 PPT 생성 로직은 Week3에서 구현
-  // 현재는 간단한 텍스트 기반 더미 파일 생성
+/**
+ * PPT 데이터 구성
+ */
+function buildPPTData(application: any, planInput: any) {
+  const typeText = {
+    branding: '브랜딩',
+    website: '웹사이트',
+    bizplan: '사업기획서',
+    marketing: '마케팅',
+    report: '보고서'
+  }[application.type] || application.type;
+
+  const title = `${application.name} - ${typeText} 요약`;
   
-  const pptContent = `
-답장 플랫폼 - ${application.type.toUpperCase()} 보고서
+  // 요약 텍스트 구성
+  let summary = planInput.data?.summary || '기본 요약 정보';
+  
+  // AI draft가 있으면 추가
+  if (planInput.data?.aiDraft) {
+    summary += `\n\n${planInput.data.aiDraft}`;
+  }
 
-고객명: ${application.name}
-생성일: ${new Date().toLocaleDateString('ko-KR')}
+  // 불릿 포인트 구성
+  const bullets = [
+    `${typeText} 전문 분야 특화 솔루션`,
+    '고객 요구사항 기반 체계적 접근',
+    '시장 트렌드와 최신 기술 반영'
+  ];
 
-요약:
-${planInput.data?.summary || '기본 요약 정보'}
-
-주요 내용:
-1. 프로젝트 개요
-2. 핵심 전략
-3. 예상 성과
-4. 다음 단계
-
----
-생성: 답장 플랫폼 AI
-버전: v1.0.0
-  `.trim();
-
-  // 텍스트를 Uint8Array로 변환 (실제로는 PPTX 바이너리)
-  const encoder = new TextEncoder();
-  return encoder.encode(pptContent);
+  return {
+    title,
+    summary,
+    bullets
+  };
 } 

@@ -1,6 +1,10 @@
+'use client';
+
 import Link from 'next/link';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function HomePage() {
+  const { user, loading, signInWithGoogle, logout } = useAuth();
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 헤더 */}
@@ -10,20 +14,42 @@ export default function HomePage() {
             <div className="flex items-center">
               <h1 className="text-2xl font-bold text-gray-900">답장 플랫폼</h1>
             </div>
-            <nav className="flex space-x-8">
-              <Link
-                href="/apply"
-                className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
-              >
-                신청하기
-              </Link>
-              <Link
-                href="/admin/apps"
-                className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
-              >
-                관리자
-              </Link>
-            </nav>
+                                <nav className="flex space-x-8">
+                      <Link
+                        href="/apply"
+                        className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
+                      >
+                        신청하기
+                      </Link>
+                      <Link
+                        href="/admin/apps"
+                        className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
+                      >
+                        관리자
+                      </Link>
+                      {!loading && (
+                        user ? (
+                          <div className="flex items-center space-x-4">
+                            <span className="text-sm text-gray-700">
+                              {user.displayName || user.email}
+                            </span>
+                            <button
+                              onClick={logout}
+                              className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
+                            >
+                              로그아웃
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={signInWithGoogle}
+                            className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
+                          >
+                            로그인
+                          </button>
+                        )
+                      )}
+                    </nav>
           </div>
         </div>
       </header>

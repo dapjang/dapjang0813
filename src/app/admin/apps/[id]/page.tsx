@@ -18,6 +18,8 @@ export default function AdminAppDetailPage({ params }: PageProps) {
   const [error, setError] = useState<string | null>(null);
   const [aiDraft, setAiDraft] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [aiModel, setAiModel] = useState<string | null>(null);
+  const [aiUsage, setAiUsage] = useState<any>(null);
   const [isGeneratingPPT, setIsGeneratingPPT] = useState(false);
   const [generatedFileUrl, setGeneratedFileUrl] = useState<string | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -117,6 +119,8 @@ export default function AdminAppDetailPage({ params }: PageProps) {
 
       const result = await response.json();
       setAiDraft(result.draft);
+      setAiModel(result.model);
+      setAiUsage(result.usage);
       
     } catch (err) {
       console.error('AI 생성 오류:', err);
@@ -435,7 +439,12 @@ export default function AdminAppDetailPage({ params }: PageProps) {
               <pre className="text-sm text-gray-800 whitespace-pre-wrap">{aiDraft}</pre>
             </div>
             <div className="mt-2 text-xs text-gray-500">
-              모델: gpt-3.5-turbo | 생성일: {new Date().toLocaleString('ko-KR')}
+              모델: {aiModel || 'gpt-3.5-turbo'} | 생성일: {new Date().toLocaleString('ko-KR')}
+              {aiUsage && (
+                <span className="ml-2">
+                  | 토큰: {aiUsage.total} (입력: {aiUsage.prompt}, 출력: {aiUsage.completion})
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -447,7 +456,12 @@ export default function AdminAppDetailPage({ params }: PageProps) {
             <div className="bg-green-50 border border-green-200 rounded-md p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-900">PPT 보고서</p>
+                  <div className="flex items-center space-x-2">
+                    <p className="text-sm font-medium text-gray-900">PPT 보고서</p>
+                    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                      v2
+                    </span>
+                  </div>
                   <p className="text-xs text-gray-500">생성일: {new Date().toLocaleString('ko-KR')}</p>
                 </div>
                 <a

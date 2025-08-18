@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApplication, getLatestPlanInput } from '@/lib/db';
 import { Application, PlanInput } from '@/types/app';
+import { createAIClient } from '@/modules/ai/client';
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,39 +32,68 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. AI 요약 생성 (현재는 모의 응답, Week3에서 실제 LLM 호출)
-    const draft = await generateAIDraft(application, planInput);
+    // 3. 요약 대상 텍스트 구성
+    const summaryText = buildSummaryText(application, planInput);
 
-    // 4. 로깅 (TODO: Week3에서 저장)
+    // 4. AI 클라이언트 생성 및 호출
+    const aiClient = createAIClient();
+    const prompt = `브랜드 톤: 친근 / 5문장 요약 / 핵심 3포인트 bullet
+
+다음 내용을 바탕으로 요약해주세요:
+
+${summaryText}`;
+
+    const result = await aiClient.call(prompt, {
+      maxTokens: 300,
+      temperature: 0.7
+    });
+
+    // 5. 로깅
     console.log('AI Draft Generated:', {
       applicationId,
-      draft,
-      model: 'gpt-3.5-turbo',
-      estimatedTokens: draft.length / 4, // 대략적인 토큰 수 추정
+      model: result.model,
+      usage: result.usage,
       timestamp: new Date().toISOString()
     });
 
     return NextResponse.json({
-      draft,
-      tokens: Math.ceil(draft.length / 4),
-      model: 'gpt-3.5-turbo'
+      draft: result.text,
+      model: result.model,
+      usage: result.usage
     });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error('AI Generate Error:', error);
+    
+    // 구체적인 에러 메시지 제공
+    let errorMessage = 'AI 생성 중 오류가 발생했습니다.';
+    let statusCode = 500;
+
+    if (error.status === 429) {
+      errorMessage = '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
+      statusCode = 429;
+    } else if (error.status === 401) {
+      errorMessage = 'API 키를 확인해주세요.';
+      statusCode = 401;
+    } else if (error.message?.includes('OPENAI_API_KEY')) {
+      errorMessage = 'OpenAI API 키가 설정되지 않았습니다.';
+      statusCode = 500;
+    }
+
     return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
+      { error: errorMessage },
+      { status: statusCode }
     );
   }
 }
 
-// AI 요약 생성 함수 (모의 구현)
-async function generateAIDraft(application: Application, planInput: PlanInput): Promise<string> {
-  const { name, type } = application;
+/**
+ * 요약 대상 텍스트 구성
+ */
+function buildSummaryText(application: Application, planInput: PlanInput): string {
+  const { name, type, phone, email } = application;
   const { data } = planInput;
 
-  // 기본 정보로 요약 생성
   const typeText = {
     branding: '브랜딩',
     website: '웹사이트',
@@ -72,28 +102,28 @@ async function generateAIDraft(application: Application, planInput: PlanInput): 
     report: '보고서'
   }[type] || type;
 
-  // 실제 데이터가 있으면 사용, 없으면 기본 템플릿
-  const hasData = data && Object.keys(data).length > 0;
-  
-  if (hasData) {
-    // 실제 데이터 기반 요약
-    return `${name}님의 ${typeText} 요청에 대한 AI 분석 결과입니다.
+  let content = `고객명: ${name}
+연락처: ${phone}
+${email ? `이메일: ${email}` : ''}
+요청 유형: ${typeText}
 
-주요 특징:
-- ${typeText} 전문 분야에 특화된 맞춤형 솔루션
-- 고객 요구사항 기반의 체계적인 접근
-- 시장 트렌드와 최신 기술을 반영한 전략
+`;
 
-다음 단계로는 상세 기획 및 디자인 작업을 진행할 예정입니다.`;
+  // planInput 데이터가 있으면 추가
+  if (data && Object.keys(data).length > 0) {
+    if (data.summary) {
+      content += `기존 요약: ${data.summary}\n\n`;
+    }
+    
+    // 기타 데이터 필드들 추가
+    Object.entries(data).forEach(([key, value]) => {
+      if (key !== 'summary' && value) {
+        content += `${key}: ${value}\n`;
+      }
+    });
   } else {
-    // 기본 템플릿
-    return `${name}님의 ${typeText} 요청에 대한 초기 분석이 완료되었습니다.
-
-기본 방향:
-- ${typeText} 분야의 핵심 요소들을 고려한 접근
-- 고객 중심의 사용자 경험 설계
-- 확장 가능한 구조로 설계
-
-추가 정보 입력 후 더 구체적인 기획서를 생성할 수 있습니다.`;
+    content += '추가 정보: 기본 요청 (상세 정보 없음)';
   }
+
+  return content;
 } 
